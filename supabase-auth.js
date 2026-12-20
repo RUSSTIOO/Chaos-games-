@@ -28,10 +28,10 @@
   }
 
   async function refresh() {
-    const { data, error } = await client.auth.getUser();
+    const { data, error } = await client.auth.getSession();
     if (error) throw error;
 
-    const user = data.user;
+    const user = data.session?.user || null;
     form.hidden = !!user;
     signOut.hidden = !user;
 
