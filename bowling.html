@@ -40,6 +40,9 @@ p{margin:0;font-size:13px;opacity:.85;text-align:center;max-width:460px}
 <div class="row"><span>Opponent</span><button id="o2" class="on">2 players</button><button id="o1">Vs CPU</button><button id="go" class="go">Start game</button></div>
 <p>Each throw is three taps: lock the ball’s position, lock your aim, then stop the power bar. 10 frames, normal bowling scoring. With power-ups on, two orbs sit on the lane: G giant ball, M magnet pulls the ball to pins, S splits it into three, B bomb blasts the pins when it hits.</p>
 <script src="arcade.js?v=3"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="supabase-config.js"></script>
+<script src="supabase-sync.js?v=1"></script>
 <script>
 const cv=document.getElementById('c'),g=cv.getContext('2d'),$=id=>document.getElementById(id);
 const W=420,H=700,LX0=110,LX1=310,CX=210,BR=14,PR=8,FOUL=650,PIT=95;
