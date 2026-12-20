@@ -110,6 +110,25 @@ html:root[data-skin="galaxy"] body{background-image:radial-gradient(circle at 20
     <button class="rand" id="rand">🎲 Surprise me</button>
   </header>
   <section class="profile">
+    <section class="profile" id="account-panel">
+  <h2>Chaos Account</h2>
+  <p id="account-status">Not signed in</p>
+
+  <form id="account-form">
+    <label>Username</label>
+    <input id="account-username" type="text" placeholder="Username">
+
+    <label>Email</label>
+    <input id="account-email" type="email" placeholder="Email" required>
+
+    <label>Password</label>
+    <input id="account-password" type="password" placeholder="Password" required>
+
+    <button type="submit" id="account-signin">Sign in</button>
+    <button type="button" id="account-signup">Create account</button>
+    <button type="button" id="account-signout" hidden>Sign out</button>
+  </form>
+</section>
     <div class="who"><button class="avatar" id="av" aria-label="Change avatar">😎</button><div><input id="pname" maxlength="14" aria-label="Your name"><div class="rank" id="rank"></div></div><div class="coins" id="coins">🪙 0</div></div>
     <div class="stats"><div><b id="st-w">0</b><span>Wins</span></div><div><b id="st-l">0</b><span>Losses</span></div><div><b id="st-r">–</b><span>Win rate</span></div><div><b id="st-s">0</b><span>Streak</span></div><div><b id="st-b">0</b><span>Best</span></div></div>
     <div class="badges" id="badges"></div>
@@ -252,5 +271,8 @@ document.getElementById('rand').addEventListener('click',function(){
   window.addEventListener('pageshow',render);render();
 })();
 </script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="supabase-config.js"></script>
+<script src="supabase-auth.js"></script>
 </body>
 </html>
