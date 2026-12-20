@@ -110,7 +110,15 @@ html:root[data-skin="galaxy"] body{background-image:radial-gradient(circle at 20
     <button class="rand" id="rand">🎲 Surprise me</button>
   </header>
   <section class="profile">
-    <section class="profile" id="account-panel">
+    
+    <div class="who"><button class="avatar" id="av" aria-label="Change avatar">😎</button><div><input id="pname" maxlength="14" aria-label="Your name"><div class="rank" id="rank"></div></div><div class="coins" id="coins">🪙 0</div></div>
+    <div class="stats"><div><b id="st-w">0</b><span>Wins</span></div><div><b id="st-l">0</b><span>Losses</span></div><div><b id="st-r">–</b><span>Win rate</span></div><div><b id="st-s">0</b><span>Streak</span></div><div><b id="st-b">0</b><span>Best</span></div></div>
+    <div class="badges" id="badges"></div>
+    <div class="avs" id="avs" hidden></div>
+    <div class="note">Stats are saved on this device and count Blue’s (Player 1’s) results.</div>
+    <button class="link" id="reset">Reset stats</button>
+  </section>
+  <section class="profile" id="account-panel">
   <h2>Chaos Account</h2>
   <p id="account-status">Not signed in</p>
 
@@ -126,16 +134,10 @@ html:root[data-skin="galaxy"] body{background-image:radial-gradient(circle at 20
 
     <button type="submit" id="account-signin">Sign in</button>
     <button type="button" id="account-signup">Create account</button>
-    <button type="button" id="account-signout" hidden>Sign out</button>
   </form>
+
+  <button type="button" id="account-signout" hidden>Sign out</button>
 </section>
-    <div class="who"><button class="avatar" id="av" aria-label="Change avatar">😎</button><div><input id="pname" maxlength="14" aria-label="Your name"><div class="rank" id="rank"></div></div><div class="coins" id="coins">🪙 0</div></div>
-    <div class="stats"><div><b id="st-w">0</b><span>Wins</span></div><div><b id="st-l">0</b><span>Losses</span></div><div><b id="st-r">–</b><span>Win rate</span></div><div><b id="st-s">0</b><span>Streak</span></div><div><b id="st-b">0</b><span>Best</span></div></div>
-    <div class="badges" id="badges"></div>
-    <div class="avs" id="avs" hidden></div>
-    <div class="note">Stats are saved on this device and count Blue’s (Player 1’s) results.</div>
-    <button class="link" id="reset">Reset stats</button>
-  </section>
   <section class="shop">
     <div class="shophead"><h2>Coin Shop</h2><span class="coins" id="coins2">🪙 0</span></div>
     <div class="tabs" id="tabs"></div>
