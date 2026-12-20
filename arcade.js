@@ -44,7 +44,12 @@
     } catch (e) {}
     return fresh();
   }
-  function save(p) { try { localStorage.setItem(KEY, JSON.stringify(p)); } catch (e) {} }
+  function save(p) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(p));
+    window.dispatchEvent(new CustomEvent('chaos-profile-saved', { detail: p }));
+  } catch (e) {}
+}
   function toast(msg) {
     try {
       var d = document.createElement('div');
