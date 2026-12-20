@@ -53,7 +53,7 @@
       ". Cloud progress syncing comes next!");
   }
 
-  refresh().catch(() => message("Could not connect. Check your Supabase setup."));
+  refresh().catch((error) => message("Connection error: " + error.message));
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
