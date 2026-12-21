@@ -13,18 +13,29 @@
     return;
   }
 
-  // Reuse the same client created by the account script when available.
-  // On game pages, create it once here so multiplayer can reuse it too.
-  var client = window.chaosSupabaseClient ||
-    (window.chaosSupabaseClient = window.supabase.createClient(
-      window.CHAOS_SUPABASE_URL,
-      window.CHAOS_SUPABASE_PUBLISHABLE_KEY
-    ));
+  // Use a separate client instance; Supabase Auth shares the browser session.
+  var client = window.supabase.createClient(
+    window.CHAOS_SUPABASE_URL,
+    window.CHAOS_SUPABASE_PUBLISHABLE_KEY
+  );
 
   var syncing = false;
   var queued = false;
   var timer = null;
   var initializedUser = null;
+
+  // Remember unsent progress across page changes.
+  var USER_KEY = "chaosSyncUser";
+  var PENDING_KEY = "chaosSyncPending";
+  var applyingCloud = false;
+
+  function read(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function write(k, v) {
+    try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {}
+  }
+  function hasPending(userId) {
+    return (read(PENDING_KEY) || "").split("|")[0] === userId;
+  }
 
   function setStatus(message) {
     if (status) status.textContent = message;
@@ -36,6 +47,7 @@
 
   async function uploadCurrent(userId) {
     var profile = localProfile();
+    var sent = read(PENDING_KEY);
     var result = await client
       .from("player_saves")
       .upsert({
@@ -45,6 +57,8 @@
       }, { onConflict: "user_id" });
 
     if (result.error) throw result.error;
+    // Keep the flag if something new was saved during the upload.
+    if (read(PENDING_KEY) === sent) write(PENDING_KEY, null);
     setStatus("Signed in. Cloud progress synced! ☁️");
   }
 
@@ -54,6 +68,7 @@
     if (initializedUser === userId || syncing) return;
 
     syncing = true;
+    write(USER_KEY, userId);
     setStatus("Checking your Chaos cloud save...");
 
     try {
@@ -65,9 +80,14 @@
 
       if (result.error) throw result.error;
 
-      if (result.data && result.data.save_data) {
-        // Existing cloud save is authoritative on this account.
+      if (hasPending(userId)) {
+        // This device has progress that never reached the cloud.
+        await uploadCurrent(userId);
+      } else if (result.data && result.data.save_data) {
+        applyingCloud = true;
         window.Arcade.save(result.data.save_data);
+        applyingCloud = false;
+        write(PENDING_KEY, null);
         setStatus("Cloud progress loaded! ☁️");
       } else {
         // First login: preserve and upload this device's existing progress.
@@ -80,6 +100,7 @@
           });
 
         if (inserted.error) throw inserted.error;
+        write(PENDING_KEY, null);
         setStatus("Your first Chaos cloud save is ready! ☁️");
       }
 
@@ -111,6 +132,12 @@
     var session = sessionResult.data.session;
     if (!session || !session.user) return;
 
+    // Never upload before this account's cloud save has been checked.
+    if (initializedUser !== session.user.id) {
+      await initializeAccount(session);
+      return;
+    }
+
     syncing = true;
     try {
       await uploadCurrent(session.user.id);
@@ -132,6 +159,9 @@
   }
 
   window.addEventListener("chaos-profile-saved", function () {
+    if (applyingCloud) return;
+    var userId = read(USER_KEY);
+    if (userId) write(PENDING_KEY, userId + "|" + Date.now() + Math.random());
     scheduleUpload();
   });
 
@@ -153,6 +183,7 @@
     }
     if (event === "SIGNED_OUT") {
       initializedUser = null;
+      write(USER_KEY, null);
       setStatus("Not signed in. Your local progress is safe.");
     }
   });
