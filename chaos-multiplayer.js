@@ -12,28 +12,15 @@
     if (!window.supabase || !window.CHAOS_SUPABASE_URL || !window.CHAOS_SUPABASE_PUBLISHABLE_KEY) {
       throw new Error("Supabase configuration was not found. Open this game from your configured Chaos Arcade site.");
     }
-    if (!client) {
-      client = window.chaosSupabaseClient ||
-        (window.chaosSupabaseClient = window.supabase.createClient(
-          window.CHAOS_SUPABASE_URL,
-          window.CHAOS_SUPABASE_PUBLISHABLE_KEY
-        ));
-    }
+    if (!client) client = window.supabase.createClient(window.CHAOS_SUPABASE_URL, window.CHAOS_SUPABASE_PUBLISHABLE_KEY);
     return client;
   }
   async function requireUser() {
     const sb = configClient();
-    // Wait for Supabase to restore the saved browser session before checking the user.
-    const { data: sessionData, error: sessionError } = await sb.auth.getSession();
-    if (sessionError) throw sessionError;
-    if (!sessionData.session) {
-      throw new Error("No active sign-in was found on this site. Sign in on the Chaos Arcade home page, then reopen this game.");
-    }
-
     const { data, error } = await sb.auth.getUser();
     if (error) throw error;
     user = data.user;
-    if (!user) throw new Error("Your Chaos Account session is not available. Sign in again on the Chaos Arcade home page.");
+    if (!user) throw new Error("Please sign in on the Chaos Arcade home page first.");
     return user;
   }
   function closeChannel() {
@@ -52,12 +39,12 @@
       const state = channel.presenceState();
       const count = Object.keys(state).length;
       setStatus("Room " + room.code + " · " + (count > 1 ? "Friend connected" : "Waiting for your friend") +
-        " · Room lobby connected; game controls still need their game-specific sync.");
+        (GAME === "xo" ? "" : " · Game moves don't sync yet."));
     });
     channel.subscribe(async (status) => {
       if (status === "SUBSCRIBED") {
         await channel.track({ user_id: user.id, game: GAME, joined_at: new Date().toISOString() });
-        setStatus("Room " + room.code + " connected. Share the code or invite link. Game-state syncing is not yet enabled for this game.");
+        setStatus("Room " + room.code + " connected. Share the code or invite link.");
       } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
         setStatus("Realtime connection problem. Check your connection and try again.");
       }
@@ -127,7 +114,7 @@
         <button id="chaos-mp-copy" type="button" style="padding:10px;border:1px solid #a78bfa;border-radius:9px;background:transparent;color:white">Copy invite link</button>
         <button id="chaos-mp-leave" type="button" style="padding:9px;border:1px solid #777;border-radius:9px;background:transparent;color:white">Leave room</button>
       </div>
-      <small style="opacity:.8">Room and invite connection are ready. Actual gameplay synchronization is a separate game-specific step.</small>`;
+      <small style="opacity:.8">${GAME === "xo" ? "Online play is on. The room host is Blue." : "Rooms work. Online moves are not ready for this game yet."}</small>`;
     const target = document.querySelector("main") || document.querySelector(".wrap") || document.body;
     target.appendChild(panel);
     $("chaos-mp-create").addEventListener("click", createRoom);
