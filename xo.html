@@ -62,12 +62,24 @@ p{margin:0;font-size:13px;opacity:.85;text-align:center;max-width:460px}
 <script src="arcade.js?v=3"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="supabase-config.js"></script>
-<script src="supabase-sync.js?v=1"></script>
+<script src="supabase-sync.js?v=2"></script>
 <script>
 const $=id=>document.getElementById(id);
 const CARDS={erase:['🧹','Erase','Tap a rival mark to remove it.'],steal:['🔄','Steal','Tap a rival mark to turn it into yours.'],block:['🧱','Block','Tap an empty square to build a wall.'],double:['✌️','Double','Place two marks this turn.'],bomb:['💣','Bomb','Tap a square to wipe it and every square touching it.']};
 const NAME=['Blue','Gold'],SYM=['','X','O','🧱'];
 let size=3,power=false,opp=2,board=[],turn=0,starter=0,wins=[0,0],hands=[[],[]],sel=null,extra=0,over=false,winCells=[],matchOver=false,msg='';
+// Online play: the room host is Blue, the friend is Gold.
+let ready=false,roomId=null,applying=false,lastSent='';
+const room=()=>window.chaosMP&&window.chaosMP.room;
+const side=()=>room().host_id===window.chaosMP.user.id?0:1;
+const locked=()=>!!room()&&(!ready||turn!==side());
+const isGuest=()=>!!room()&&side()===1;
+const snapshot=()=>({size,power,turn,starter,wins,hands,board,extra,over,winCells,matchOver,msg});
+const send=data=>window.chaosMP.sendEvent(data).catch(()=>{});
+function recordMatch(){
+  const me=room()?side():0;
+  window.Arcade&&Arcade.record('xo',wins[me]>=3?'win':'loss',opp===1);
+}
 const need=()=>size===3?3:4;
 function newMatch(){wins=[0,0];starter=0;matchOver=false;newRound();}
 function newRound(){
@@ -88,7 +100,7 @@ function winLine(m){
 function endRound(who){
   over=true;sel=null;
   if(who>=0){wins[who]++;msg=NAME[who]+' wins the round!';}else msg='Draw!';
-  if(wins[0]>=3||wins[1]>=3){matchOver=true;window.Arcade&&Arcade.record('xo',wins[0]>=3?'win':'loss',opp===1);msg=NAME[wins[0]>=3?0:1]+' wins the match! 🏆';}
+  if(wins[0]>=3||wins[1]>=3){matchOver=true;recordMatch();msg=NAME[wins[0]>=3?0:1]+' wins the match! 🏆';}
   render();
 }
 function afterAction(placed){
@@ -107,6 +119,7 @@ function neighbors(i){
 }
 function spend(p,card){hands[p].splice(hands[p].indexOf(card),1);}
 function act(i){
+  if(locked())return;
   const me=turn+1,op=2-turn;
   if(sel){
     if(sel==='erase'&&board[i]===op)board[i]=0;
@@ -118,7 +131,7 @@ function act(i){
   }else if(board[i]===0){board[i]=me;afterAction(true);}
 }
 function pickCard(card){
-  if(over||(opp===1&&turn===1))return;
+  if(over||locked()||(opp===1&&turn===1))return;
   if(card==='double'){spend(turn,'double');extra=1;sel=null;render();return;}
   sel=sel===card?null:card;render();
 }
@@ -158,13 +171,13 @@ function render(){
     const box=$('h'+p);box.innerHTML='';
     hands[p].forEach(c=>{
       const b=document.createElement('button');b.className='card'+(p===turn&&sel===c?' sel':'');b.textContent=CARDS[c][0]+' '+CARDS[c][1];
-      b.disabled=over||p!==turn||(opp===1&&p===1);b.onclick=()=>pickCard(c);box.appendChild(b);
+      b.disabled=over||locked()||p!==turn||(opp===1&&p===1);b.onclick=()=>pickCard(c);box.appendChild(b);
     });
   }
   const bd=$('board');bd.className='b'+size;bd.style.gridTemplateColumns='repeat('+size+',1fr)';bd.innerHTML='';
   board.forEach((v,i)=>{
     const b=document.createElement('button');b.className='cell'+(v?' m'+v:'')+(winCells.includes(i)?' win':'');
-    b.textContent=SYM[v];b.disabled=over||(opp===1&&turn===1);b.onclick=()=>act(i);b.setAttribute('aria-label','Square '+(i+1));bd.appendChild(b);
+    b.textContent=SYM[v];b.disabled=over||locked()||(opp===1&&turn===1);b.onclick=()=>act(i);b.setAttribute('aria-label','Square '+(i+1));bd.appendChild(b);
   });
   let s;
   if(over)s=msg;
@@ -174,8 +187,35 @@ function render(){
     if(sel)s+=' '+CARDS[sel][2];
   }
   const st=$('status');st.textContent=s;st.style.color=over?'':(turn?'var(--gold)':'var(--blue)');
-  $('next').hidden=!over;$('next').textContent=matchOver?'New match ▶':'Next round ▶';
+  $('next').hidden=!over||isGuest();$('next').textContent=matchOver?'New match ▶':'Next round ▶';
+  ['s3','s5','p0','p1','nm'].forEach(id=>$(id).disabled=isGuest());
+  ['o1','o2'].forEach(id=>$(id).disabled=!!room());
+  if(room()){
+    st.textContent=ready?'You are '+NAME[side()]+'. '+s:'Waiting for your friend…';
+    const now=JSON.stringify(snapshot());
+    if(ready&&!applying&&now!==lastSent){lastSent=now;send({type:'state',state:snapshot()});}
+  }
 }
+window.addEventListener('chaos:game-event',e=>{
+  const d=e.detail&&e.detail.data;
+  if(!room()||!d)return;
+  if(d.type==='hello'&&side()===0){
+    if(!ready){ready=true;opp=2;sw('o2','o1',true);newMatch();}
+    else send({type:'state',state:snapshot()});
+  }else if(d.type==='state'){
+    const wasOver=matchOver,first=!ready;
+    ({size,power,turn,starter,wins,hands,board,extra,over,winCells,matchOver,msg}=d.state);
+    ready=true;sel=null;opp=2;sw('o2','o1',true);sw('s3','s5',size===3);sw('p0','p1',!power);
+    lastSent=JSON.stringify(snapshot());
+    if(matchOver&&!wasOver&&!first)recordMatch();
+    applying=true;render();applying=false;
+  }
+});
+setInterval(()=>{
+  const id=room()?room().id:null;
+  if(id!==roomId){roomId=id;ready=false;lastSent='';if(id)render();else newMatch();}
+  if(id&&side()===1&&!ready)send({type:'hello'});
+},1000);
 $('next').onclick=()=>matchOver?newMatch():newRound();
 const sw=(a,b,on)=>{$(a).classList.toggle('on',on);$(b).classList.toggle('on',!on);};
 $('s3').onclick=()=>{size=3;sw('s3','s5',true);newMatch();};
@@ -187,6 +227,6 @@ $('o1').onclick=()=>{opp=1;sw('o2','o1',false);newMatch();};
 $('nm').onclick=newMatch;
 newMatch();
 </script>
-<script src="chaos-multiplayer.js?v=1"></script>
+<script src="chaos-multiplayer.js?v=2"></script>
 </body>
 </html>
