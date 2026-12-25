@@ -1,0 +1,36 @@
+CHAOS ARCADE — SHARED SUPABASE SESSION FIX
+
+What this changes:
+- The account page, cloud-save script and multiplayer script reuse one Supabase client.
+- Multiplayer waits for Supabase to restore the saved login session before checking the user.
+- It does not change your game data, profiles, player_saves table, or multiplayer SQL.
+
+Upload these THREE files to the ROOT of your GitHub repository on the
+supabase-integration branch, replacing the existing files:
+1. supabase-auth.js
+2. supabase-sync.js
+3. chaos-multiplayer.js
+
+IMPORTANT CACHE REFRESH:
+After replacing the files, open xo.html in GitHub's editor and change:
+  supabase-sync.js?v=1
+to:
+  supabase-sync.js?v=2
+
+And change:
+  chaos-multiplayer.js?v=1
+to:
+  chaos-multiplayer.js?v=2
+
+On index.html, change:
+  supabase-auth.js?v=2  -> supabase-auth.js?v=3
+  supabase-sync.js?v=1  -> supabase-sync.js?v=2
+
+Save the HTML changes. Then sign in on the homepage and open XO from that same
+GitHub Pages website (not a different host such as itch.io).
+
+This is a session-sharing fix only. It does NOT yet synchronize XO board moves
+or the gameplay of the other games. The room lobby and database transport are
+separate from per-game move synchronization.
+
+If room creation still fails after this update, copy the exact new error text.
