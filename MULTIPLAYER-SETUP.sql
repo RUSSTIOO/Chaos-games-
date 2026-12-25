@@ -100,3 +100,14 @@ begin
   end if;
 end
 $$;
+
+-- Keep Snowball valid as a private-room game.
+alter table public.chaos_rooms drop constraint if exists chaos_rooms_game_check;
+alter table public.chaos_rooms add constraint chaos_rooms_game_check
+  check (game in ('bowling','claw','golf','hoops','kick','prize','snooker','sumo','xo','snowball'));
+
+-- Remove the retired Quick Match backend objects if they were installed earlier.
+drop function if exists public.find_chaos_match(text);
+drop function if exists public.get_chaos_match_status(uuid);
+drop function if exists public.cancel_chaos_match(uuid);
+drop table if exists public.chaos_matchmaking_queue;

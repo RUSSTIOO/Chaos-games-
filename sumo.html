@@ -77,12 +77,24 @@ body[data-winterfest="true"]:before{content:"❄     ✦      ❄       ✧     
 <script src="arcade.js?v=5"></script><script src="chaos-theme.js?v=1"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="supabase-config.js"></script>
-<script src="supabase-sync.js?v=3"></script>
+<script src="supabase-sync.js?v=4"></script>
 <script>
 const cv=document.getElementById('c'),g=cv.getContext('2d'),$=id=>document.getElementById(id);
 const W=800,H=500,CX=400,CY=250,BODY=34,R0=200,RMIN=95,K=1.5,SPRING=.0016;
 const COL=['#2f6bff','#ffae2e'],NAME=['Blue','Gold'];
 let power=false,opp=2,state='count',cd=3,wins=[0,0],cx=0,v=0,t=0,meter=[0,0],frozen=[0,0],mult=[0,0],ice=0,anim=[0,0],evt=null,koT=0,loser=-1,matchOver=false,msg='',last=0,acc=0,cpuAcc=0,cpuNext=.15,cpuPw=0;
+// Online Sumo: host-authoritative match simulation; guest sends taps/power actions.
+const mpRoom=()=>window.chaosMP&&window.chaosMP.room;
+const mpSide=()=>mpRoom()&&window.chaosMP.user?(mpRoom().host_id===window.chaosMP.user.id?0:1):0;
+const mpSend=d=>window.chaosMP&&window.chaosMP.sendEvent(d).catch(()=>{});
+let mpRoomId=null,mpReady=false,mpLastState=0,mpLastHello=0;
+const mpOnline=()=>!!mpRoom(),mpHost=()=>mpOnline()&&mpSide()===0,mpGuest=()=>mpOnline()&&mpSide()===1;
+const mpSnapshot=type=>({type,power,opp,state,cd,wins,cx,v,t,meter,frozen,mult,ice,anim,evt,koT,loser,matchOver,msg});
+function mpApply(d){
+  if(!d||!Array.isArray(d.wins)||!Array.isArray(d.meter))return;
+  power=!!d.power;opp=2;state=d.state;cd=d.cd;wins=d.wins;cx=d.cx;v=d.v;t=d.t;meter=d.meter;frozen=d.frozen;mult=d.mult;ice=d.ice;anim=d.anim;evt=d.evt;koT=d.koT;loser=d.loser;matchOver=!!d.matchOver;msg=d.msg||'';
+  ui();acc=0;
+}
 const ring=()=>Math.max(RMIN,R0-t*2.6);
 function startRound(){cx=0;v=0;t=0;meter=[0,0];frozen=[0,0];mult=[0,0];ice=0;anim=[0,0];evt=null;loser=-1;koT=0;state='count';cd=3;msg='';cpuAcc=0;cpuPw=0;ui();}
 function newMatch(){wins=[0,0];matchOver=false;startRound();}
@@ -95,12 +107,16 @@ function ui(){
   $('next').textContent=matchOver?'New match ▶':'Next round ▶';
   for(const i of[0,1]){const f=meter[i]>=100;$('m'+i).firstChild.style.width=meter[i]+'%';$('m'+i).classList.toggle('full',f);$('pw'+i).disabled=!f;$('pw'+i).classList.toggle('ready',f);}
 }
-function tap(p){
+function tap(p,remote=false){
+  if(mpGuest()){if(p===1)mpSend({type:'tap'});return;}
+  if(mpOnline()&&p!==0&&!remote)return;
   if(state!=='play'||frozen[p]>0)return;
   v+=(p===0?1:-1)*K*(mult[p]>0?2:1);anim[p]=1;
   if(power)meter[p]=Math.min(100,meter[p]+5);
 }
-function usePower(p){
+function usePower(p,remote=false){
+  if(mpGuest()){if(p===1)mpSend({type:'power'});return;}
+  if(mpOnline()&&p!==0&&!remote)return;
   if(state!=='play'||!power||meter[p]<100)return;
   meter[p]=0;const d=p===0?1:-1,k=Math.floor(Math.random()*4);
   if(k===0){v+=d*8;evt=[NAME[p]+': MEGA PUSH!',1.2];}
@@ -120,7 +136,7 @@ function step(d){
   for(const i of[0,1]){frozen[i]=Math.max(0,frozen[i]-d);mult[i]=Math.max(0,mult[i]-d);anim[i]=Math.max(0,anim[i]-d*6);}
   ice=Math.max(0,ice-d);
   if(evt){evt[1]-=d;if(evt[1]<=0)evt=null;}
-  if(opp===1){
+  if(opp===1&&!mpOnline()){
     cpuAcc+=d;
     if(cpuAcc>=cpuNext){cpuAcc=0;cpuNext=.11+Math.random()*.09;tap(1);}
     if(power&&meter[1]>=100){cpuPw+=d;if(cpuPw>.5){cpuPw=0;usePower(1);}}
@@ -161,7 +177,7 @@ function draw(){
 }
 function loop(tm){
   const d=Math.min(.05,(tm-last)/1000||0);last=tm;
-  acc+=d;while(acc>=1/60){step(1/60);acc-=1/60;}
+  if(!mpOnline()||mpHost()){acc+=d;while(acc>=1/60){step(1/60);acc-=1/60;}}
   draw();requestAnimationFrame(loop);
 }
 for(const b of document.querySelectorAll('.tap'))b.addEventListener('pointerdown',e=>{e.preventDefault();b.classList.add('down');tap(+b.dataset.p);});
@@ -174,15 +190,38 @@ addEventListener('keydown',e=>{
   else if(e.code==='KeyZ')usePower(0);
   else if(e.code==='KeyM')usePower(opp===1?0:1);
 });
-$('next').onclick=()=>matchOver?newMatch():startRound();
+$('next').onclick=()=>{if(mpOnline()&&!mpHost())return;matchOver?newMatch():startRound();};
 const sw=(a,b,on)=>{$(a).classList.toggle('on',on);$(b).classList.toggle('on',!on);};
-$('p0').onclick=()=>{power=false;sw('p0','p1',true);newMatch();};
-$('p1').onclick=()=>{power=true;sw('p0','p1',false);newMatch();};
-$('o2').onclick=()=>{opp=2;sw('o2','o1',true);newMatch();};
-$('o1').onclick=()=>{opp=1;sw('o2','o1',false);newMatch();};
-$('nm').onclick=newMatch;
-newMatch();requestAnimationFrame(loop);
+$('p0').onclick=()=>{if(mpOnline())return;power=false;sw('p0','p1',true);newMatch();};
+$('p1').onclick=()=>{if(mpOnline())return;power=true;sw('p0','p1',false);newMatch();};
+$('o2').onclick=()=>{if(mpOnline())return;opp=2;sw('o2','o1',true);newMatch();};
+$('o1').onclick=()=>{if(mpOnline())return;opp=1;sw('o2','o1',false);newMatch();};
+$('nm').onclick=()=>{if(!mpOnline()||mpHost())newMatch();};
+newMatch();
+window.addEventListener('chaos:game-event',e=>{
+  const env=e.detail||{},d=env.data;
+  if(!mpOnline()||!d||env.sender_id===window.chaosMP.user?.id)return;
+  if(d.type==='hello'&&mpHost()){
+    if(!mpReady){mpReady=true;opp=2;newMatch();}
+    mpSend(mpSnapshot('state'));
+  }else if(mpHost()&&mpReady&&d.type==='tap'){tap(1,true);}
+  else if(mpHost()&&mpReady&&d.type==='power'){usePower(1,true);}
+  else if(d.type==='state'&&mpGuest()){mpReady=true;mpApply(d);}
+});
+setInterval(()=>{
+  const id=mpRoom()?mpRoom().id:null;
+  if(id!==mpRoomId){mpRoomId=id;mpReady=false;acc=0;if(id){opp=2;}}
+  if(!id)return;
+  if(mpGuest()){
+    const now=performance.now();
+    if(now-mpLastHello>1000){mpSend({type:'hello'});mpLastHello=now;}
+  }else if(mpHost()&&mpReady){
+    const now=performance.now();
+    if(now-mpLastState>50){mpSend(mpSnapshot('state'));mpLastState=now;}
+  }
+},50);
+requestAnimationFrame(loop);
 </script>
-<script src="chaos-multiplayer.js?v=2"></script>
+<script src="chaos-multiplayer.js?v=6"></script>
 </body>
 </html>

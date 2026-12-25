@@ -56,7 +56,7 @@ body[data-winterfest="true"]:before{content:"❄     ✦      ❄       ✧     
 <script src="arcade.js?v=5"></script><script src="chaos-theme.js?v=1"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="supabase-config.js"></script>
-<script src="supabase-sync.js?v=3"></script>
+<script src="supabase-sync.js?v=4"></script>
 <script>
 const cv=document.getElementById('c'),g=cv.getContext('2d'),$=id=>document.getElementById(id);
 const W=840,H=480,X0=30,Y0=30,X1=810,Y1=450,R=7,MAXV=14;
@@ -72,6 +72,18 @@ const PW={mega:['#ffd23f','M'],ghost:['#cfd8ff','G'],magnet:['#c77dff','◎'],fr
 let power=false,opp=2,state='menu',hole=0,cur=0,PL=[],RES=[[],[]],orbs=[],held=[null,null],cursed=[0,0],drag=null,acc=0,last=0,cpuT=1,bt=0,banner='',ang=0,msg='',shotWater=false;
 const H0=()=>HOLES[hole];
 const mkPl=()=>({ball:null,strokes:0,done:false});
+// Online play: host is Blue, friend is Gold. The shooter's result is the official one.
+let ready=false,roomId=null,pending=null;
+const room=()=>window.chaosMP&&window.chaosMP.room;
+const side=()=>room().host_id===window.chaosMP.user.id?0:1;
+const mine=()=>!room()||(ready&&cur===side());
+const send=d=>window.chaosMP.sendEvent(d).catch(()=>{});
+const snap=(type,m)=>JSON.parse(JSON.stringify({type,PL,RES,orbs,held,cursed,hole,cur,power,mill,banner,state,m:m||''}));
+function applySnap(d){
+  PL=d.PL;RES=d.RES;orbs=d.orbs;held=d.held;cursed=d.cursed;hole=d.hole;cur=d.cur;power=d.power;mill=d.mill;banner=d.banner;
+  state=d.state;pending=null;drag=null;bt=2;cpuT=1;
+  sel('p0','p1',!power);$('go').textContent='Restart';ui(d.m);
+}
 function startHole(h){
   hole=h;const d=H0();
   PL.forEach(p=>{p.ball={x:d.tee[0],y:d.tee[1],vx:0,vy:0,lx:d.tee[0],ly:d.tee[1],pc:0,wpi:0,ghost:false,mag:false};p.strokes=0;p.done=false;});
@@ -81,6 +93,7 @@ function startHole(h){
     if(clear(x,y,30)){const ks=Object.keys(PW);orbs.push({x,y,k:ks[Math.floor(Math.random()*ks.length)]});break;}
   }
   state='aim';cpuT=1;ui('Hole '+(h+1)+': '+d.n+' (par '+d.par+'). Drag back and release.');
+  if(room()&&side()===0)send(snap('sync',$('note').textContent));
 }
 function clear(x,y,m){
   const d=H0();
@@ -102,7 +115,7 @@ function ui(n){
   const hd=held[cur];
   $('note').textContent=(n||'')+(hd&&state==='aim'?' Holding: '+hd+'.':'')+(cursed[cur]&&state==='aim'?' Cursed: your aim will wobble.':'');
 }
-const human=()=>state==='aim'&&!(opp===1&&cur===1);
+const human=()=>state==='aim'&&!(opp===1&&cur===1)&&mine();
 function pt(e){const r=cv.getBoundingClientRect(),k=W/r.width;return[(e.clientX-r.left)*k,(e.clientY-r.top)*k];}
 cv.addEventListener('pointerdown',e=>{if(!human())return;cv.setPointerCapture(e.pointerId);const p=pt(e);drag={sx:p[0],sy:p[1],cx:p[0],cy:p[1],id:e.pointerId};e.preventDefault();});
 cv.addEventListener('pointermove',e=>{if(!drag||e.pointerId!==drag.id)return;const p=pt(e);drag.cx=p[0];drag.cy=p[1];});
@@ -112,12 +125,13 @@ cv.addEventListener('pointerup',e=>{
   if(l>=14&&human())shoot(Math.atan2(-dy,-dx),Math.min(1,l/130));
 });
 cv.addEventListener('pointercancel',e=>{if(drag&&e.pointerId===drag.id)drag=null;});
-function shoot(a,pw){
+function shoot(a,pw,remote){
   const p=PL[cur],b=p.ball;let v=MAXV;const h=held[cur];held[cur]=null;
   if(h==='mega')v*=1.5;
   b.ghost=h==='ghost';b.mag=h==='magnet';
   if(h!=='free')p.strokes++;
-  if(cursed[cur]){a+=(Math.random()-.5)*.35;cursed[cur]=0;}
+  if(cursed[cur]){if(!remote)a+=(Math.random()-.5)*.35;cursed[cur]=0;}
+  if(room()&&!remote)send({type:'shot',a,pw,h});
   b.lx=b.x;b.ly=b.y;b.vx=Math.cos(a)*pw*v;b.vy=Math.sin(a)*pw*v;
   shotWater=false;state='roll';acc=0;ui('');
 }
@@ -185,6 +199,11 @@ function frame(){
   if(p.done||Math.hypot(b.vx,b.vy)<.08){b.vx=b.vy=0;endShot('');}
 }
 function endShot(m){
+  if(room()&&cur!==side()){if(pending)applySnap(pending);else state='wait';return;}
+  endShot0(m);
+  if(room())send(snap('result',$('note').textContent));
+}
+function endShot0(m){
   const p=PL[cur],b=p.ball,d=H0();
   if(b.ghost&&!p.done){if(d.walls.some(w=>inRect(b,w))){b.x=b.lx;b.y=b.ly;m='Ghost ball landed in a wall. Back to your last spot.';}}
   b.ghost=false;b.mag=false;
@@ -238,7 +257,7 @@ function draw(){
 function loop(t){
   const dt=Math.min(.05,(t-last)/1000||0);last=t;
   if(state==='roll'){acc+=dt;while(acc>=1/60&&state==='roll'){frame();acc-=1/60;}}
-  else if(state==='hole'){bt-=dt;if(bt<=0){if(hole===4){state='over';const a=total(0),b=total(1);window.Arcade&&Arcade.record('golf',a<b?'win':a>b?'loss':'draw',opp===1);banner=a===b?'Draw!':NAME[a<b?0:1]+' wins!';$('note').textContent=banner+' Blue '+a+' vs Gold '+b+'. Press Restart.';ui($('note').textContent);}else startHole(hole+1);}}
+  else if(state==='hole'){bt-=dt;if(bt<=0&&!(room()&&side()===1&&hole<4)){if(hole===4){state='over';const a=total(0),b=total(1),me=room()?side():0,my=me?b:a,their=me?a:b;window.Arcade&&Arcade.record('golf',my<their?'win':my>their?'loss':'draw',opp===1);banner=a===b?'Draw!':NAME[a<b?0:1]+' wins!';$('note').textContent=banner+' Blue '+a+' vs Gold '+b+'. Press Restart.';ui($('note').textContent);}else startHole(hole+1);}}
   else if(state==='aim'&&opp===1&&cur===1){cpuT-=dt;if(cpuT<=0)cpuShot();}
   draw();requestAnimationFrame(loop);
 }
@@ -247,9 +266,31 @@ $('p0').onclick=()=>{power=false;sel('p0','p1',true);};
 $('p1').onclick=()=>{power=true;sel('p0','p1',false);};
 $('o2').onclick=()=>{opp=2;sel('o2','o1',true);};
 $('o1').onclick=()=>{opp=1;sel('o2','o1',false);};
-$('go').onclick=startGame;
+$('go').onclick=()=>{if(!room())startGame();else if(side()===0&&ready)startGame();};
+window.addEventListener('chaos:game-event',e=>{
+  const d=e.detail&&e.detail.data;
+  if(!room()||!d)return;
+  if(d.type==='hello'&&side()===0){
+    if(!ready){ready=true;opp=2;sel('o2','o1',true);startGame();}
+    else if(state==='aim')send(snap('sync',$('note').textContent));
+  }else if(d.type==='sync'){ready=true;opp=2;sel('o2','o1',true);applySnap(d);}
+  else if(d.type==='shot'){
+    if(pending)applySnap(pending);
+    shoot(d.a,d.pw,true);
+  }else if(d.type==='result'){if(state==='roll')pending=d;else applySnap(d);}
+});
+setInterval(()=>{
+  const id=room()?room().id:null;
+  if(id!==roomId){
+    roomId=id;ready=false;pending=null;state='menu';PL=[mkPl(),mkPl()];PL.forEach(p=>p.ball={x:90,y:240,vx:0,vy:0});RES=[[],[]];hole=0;orbs=[];
+    ui(id?'Waiting for your friend…':'Pick your options, then start.');
+  }
+  const guest=!!id&&side()===1;
+  ['go','p0','p1'].forEach(k=>$(k).disabled=guest);['o1','o2'].forEach(k=>$(k).disabled=!!id);
+  if(guest&&!ready)send({type:'hello'});
+},1000);
 PL=[mkPl(),mkPl()];PL.forEach(p=>p.ball={x:90,y:240,vx:0,vy:0});ui('Pick your options, then start.');requestAnimationFrame(loop);
 </script>
-<script src="chaos-multiplayer.js?v=2"></script>
+<script src="chaos-multiplayer.js?v=6"></script>
 </body>
 </html>

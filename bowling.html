@@ -56,7 +56,7 @@ body[data-winterfest="true"]:before{content:"❄     ✦      ❄       ✧     
 <script src="arcade.js?v=5"></script><script src="chaos-theme.js?v=1"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="supabase-config.js"></script>
-<script src="supabase-sync.js?v=3"></script>
+<script src="supabase-sync.js?v=4"></script>
 <script>
 const cv=document.getElementById('c'),g=cv.getContext('2d'),$=id=>document.getElementById(id);
 const W=420,H=700,LX0=110,LX1=310,CX=210,BR=14,PR=8,FOUL=650,PIT=95;
@@ -64,6 +64,19 @@ const COL=['#2f6bff','#ffae2e'],NAME=['Blue','Gold'];
 const PW={giant:['#ffd23f','G'],magnet:['#c77dff','M'],split:['#7dff9b','S'],bomb:['#ff8a4c','B']};
 let power=false,opp=2,state='menu',cur=0,PL=[],pins=[],balls=[],orbs=[],pos=CX,ang=0,pw=0,tt=0,cpuT=1,bt=0,banner='',rollT=0,last=0,acc=0,gutterHit=false;
 const np=()=>({f:0,fr:[],rolls:[],done:false});
+// Online play: host is Blue, friend is Gold. The thrower's result is the official one.
+let ready=false,roomId=null,pending=null;
+const room=()=>window.chaosMP&&window.chaosMP.room;
+const side=()=>room().host_id===window.chaosMP.user.id?0:1;
+const mine=()=>!room()||(ready&&cur===side());
+const send=d=>window.chaosMP.sendEvent(d).catch(()=>{});
+const snap=type=>JSON.parse(JSON.stringify({type,PL,cur,pins,power,banner}));
+function apply(d){
+  PL=d.PL;cur=d.cur;pins=d.pins;power=d.power;banner=d.banner;balls=[];orbs=[];pending=null;
+  sel('p0','p1',!power);$('go').textContent='Restart';
+}
+function result(d){apply(d);state='between';bt=1.2;renderBoard();$('note').textContent='';}
+function resume(){state='aim1';tt=0;renderBoard();$('note').textContent=hint();}
 function resetPins(){pins=[];for(let r=0;r<4;r++)for(let k=0;k<=r;k++){const x=CX+(k-r/2)*36,y=140+r*31;pins.push({x,y,hx:x,hy:y,vx:0,vy:0,r:PR,m:1,down:false,gone:false});}}
 function frames(rolls){
   const out=[];let i=0,cum=0;
@@ -93,16 +106,17 @@ function renderBoard(){
   $('board').innerHTML=h;
 }
 function hint(){
+  if(room()&&!mine()&&state==='aim1')return ready?'You are '+NAME[side()]+'. Friend’s turn…':'Waiting for your friend…';
   if(state==='aim1')return NAME[cur]+': frame '+(PL[cur].f+1)+'. Tap to lock the ball’s position.';
   if(state==='aim2')return 'Tap to lock your aim.';
   if(state==='aim3')return 'Tap to stop the power bar and throw.';
   return '';
 }
-function startGame(){PL=[np(),np()];cur=0;resetPins();balls=[];orbs=[];state='aim1';tt=0;cpuT=1;$('go').textContent='Restart';renderBoard();$('note').textContent=hint();}
+function startGame(){PL=[np(),np()];cur=0;resetPins();balls=[];orbs=[];state='aim1';tt=0;cpuT=1;$('go').textContent='Restart';if(room()&&side()===0){opp=2;sel('o2','o1',true);send(snap('sync'));}renderBoard();$('note').textContent=hint();}
 const human=()=>!(opp===1&&cur===1);
 function tap(e){
   if(e)e.preventDefault();
-  if(!human())return;
+  if(!human()||!mine())return;
   if(state==='aim1'){pos=CX+Math.sin(tt*2.4)*80;state='aim2';tt=0;}
   else if(state==='aim2'){ang=Math.sin(tt*2.6)*.3;state='aim3';tt=0;}
   else if(state==='aim3'){pw=.5-.5*Math.cos(tt*3.4);launch(pos,ang,pw);return;}
@@ -110,7 +124,7 @@ function tap(e){
 }
 cv.addEventListener('pointerdown',tap);
 addEventListener('keydown',e=>{if(e.code==='Space')tap(e);});
-function launch(x,a,p){
+function launch(x,a,p,remote){
   const sp=6+p*10;
   balls=[{x,y:FOUL,vx:Math.sin(a)*sp,vy:-Math.cos(a)*sp,r:BR,m:6,col:COL[cur],gut:false,gone:false,mag:false,bomb:false}];
   orbs=[];gutterHit=false;
@@ -118,6 +132,7 @@ function launch(x,a,p){
     const ks=Object.keys(PW);
     for(let i=0;i<2;i++){orbs.push({x:LX0+30+Math.random()*(LX1-LX0-60),y:330+Math.random()*190,k:ks[Math.floor(Math.random()*ks.length)]});}
   }
+  if(remote)orbs=remote;else if(room())send({type:'throw',x,a,p,orbs,power});
   state='roll';rollT=0;acc=0;$('note').textContent='';
 }
 function hit(a,b,e){
@@ -171,6 +186,7 @@ function frame(){
   if((balls.every(b=>b.gone)&&still)||rollT>1200)endRoll();
 }
 function endRoll(){
+  if(room()&&cur!==side()){if(pending)result(pending);else state='wait';return;}
   const before=pins.length,k=pins.filter(p=>p.down).length;
   pins=pins.filter(p=>!p.down);
   let msg=k+(k===1?' pin':' pins');
@@ -185,12 +201,14 @@ function endRoll(){
   if(pins.length===0||done)resetPins();
   balls=[];orbs=[];banner=msg;state='between';bt=1.2;renderBoard();
   p.justDone=done;
+  if(room())send(snap('result'));
 }
 function nextTurn(){
   const p=PL[cur],o=PL[1-cur];
   if(p.done&&o.done){
     state='over';
-    const a=total(PL[0].rolls),b=total(PL[1].rolls);window.Arcade&&Arcade.record('bowling',a>b?'win':a<b?'loss':'draw',opp===1);
+    const a=total(PL[0].rolls),b=total(PL[1].rolls);const me=room()?side():0,my=me?b:a,their=me?a:b;
+    window.Arcade&&Arcade.record('bowling',my>their?'win':my<their?'loss':'draw',opp===1);
     banner=a===b?'Draw!':NAME[a>b?0:1]+' wins!';
     $('note').textContent=banner+' Press Restart for a rematch.';renderBoard();return;
   }
@@ -245,9 +263,32 @@ $('p0').onclick=()=>{power=false;sel('p0','p1',true);};
 $('p1').onclick=()=>{power=true;sel('p0','p1',false);};
 $('o2').onclick=()=>{opp=2;sel('o2','o1',true);};
 $('o1').onclick=()=>{opp=1;sel('o2','o1',false);};
-$('go').onclick=startGame;
+$('go').onclick=()=>{if(!room())startGame();else if(side()===0&&ready)startGame();};
+window.addEventListener('chaos:game-event',e=>{
+  const d=e.detail&&e.detail.data;
+  if(!room()||!d)return;
+  if(d.type==='hello'&&side()===0){
+    if(!ready){ready=true;startGame();}
+    else if(state==='aim1')send(snap('sync'));
+  }else if(d.type==='sync'){ready=true;opp=2;sel('o2','o1',true);apply(d);resume();}
+  else if(d.type==='throw'){
+    if(pending){apply(pending);nextTurn();}
+    else if(state==='between')nextTurn();
+    power=d.power;launch(d.x,d.a,d.p,d.orbs);
+  }else if(d.type==='result'){if(state==='roll')pending=d;else result(d);}
+});
+setInterval(()=>{
+  const id=room()?room().id:null;
+  if(id!==roomId){
+    roomId=id;ready=false;pending=null;state='menu';PL=[np(),np()];balls=[];orbs=[];resetPins();renderBoard();
+    $('note').textContent=id?'Waiting for your friend…':'Pick your options, then start.';
+  }
+  const guest=!!id&&side()===1;
+  ['go','p0','p1'].forEach(k=>$(k).disabled=guest);['o1','o2'].forEach(k=>$(k).disabled=!!id);
+  if(guest&&!ready)send({type:'hello'});
+},1000);
 resetPins();PL=[np(),np()];renderBoard();requestAnimationFrame(loop);
 </script>
-<script src="chaos-multiplayer.js?v=2"></script>
+<script src="chaos-multiplayer.js?v=6"></script>
 </body>
 </html>

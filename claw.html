@@ -68,7 +68,7 @@ body[data-winterfest="true"]:before{content:"❄     ✦      ❄       ✧     
 <script src="arcade.js?v=5"></script><script src="chaos-theme.js?v=1"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="supabase-config.js"></script>
-<script src="supabase-sync.js?v=3"></script>
+<script src="supabase-sync.js?v=4"></script>
 <script>
 (function(){var A=window.Arcade;if(A&&!A.isUnlocked('claw')){var d=document.createElement('div');d.style.cssText='position:fixed;left:0;top:0;right:0;bottom:0;z-index:100;background:#1a0f24;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;font-family:system-ui,sans-serif;text-align:center;padding:24px';d.innerHTML='<div style="font-size:64px">🔒</div><h1 style="font-family:Bungee,Impact,sans-serif;font-weight:400;margin:0">Chaos Claw is locked</h1><p style="max-width:360px;opacity:.85;margin:0">Win the Claw ticket from the Prize Claw to unlock this game.</p><a href="prize.html" style="background:#ff4fc0;color:#fff;font-weight:800;padding:12px 22px;border-radius:999px;text-decoration:none">Go to the Prize Claw</a><a href="index.html" style="color:#fff;opacity:.8">Back to the arcade</a>';document.body.appendChild(d);}})();
 </script>
@@ -79,7 +79,19 @@ const COL=['#2f6bff','#ffae2e'],NAME=['Blue','Gold'];
 const KINDS={candy:{e:'🍬',r:15,v:5,g:.9},bear:{e:'🧸',r:23,v:10,g:.7},game:{e:'🎮',r:21,v:20,g:.55},gem:{e:'💎',r:15,v:50,g:.35},gift:{e:'🎁',r:20,v:0,g:.8}};
 const POW={wide:['↔️','Wide claw'],grip:['💪','Iron grip'],double:['✌️','Double grab'],x2:['⭐','Double points'],slow:['🐌','Slow rival'],steal:['🦹','Steal 10']};
 let power=false,opp=2,items=[],score=[0,0],turn=0,turns=[0,0],held=[null,null],slowNext=[0,0],eff={},state='aim',claw={x:HOME,y:RAIL+30,open:1},carry=[],t=0,msg='',msgT=0,keys={},vk={l:0,r:0},cpu=null,last=0,acc=0,over=false,sweepDir=1,carryStart=300;
-const cpuTurn=()=>opp===1&&turn===1;
+// Online Claw: host runs the full deterministic turn simulation; guest sends turn actions.
+const mpRoom=()=>window.chaosMP&&window.chaosMP.room;
+const mpSide=()=>mpRoom()&&window.chaosMP.user?(mpRoom().host_id===window.chaosMP.user.id?0:1):0;
+const mpSend=d=>window.chaosMP&&window.chaosMP.sendEvent(d).catch(()=>{});
+let mpRoomId=null,mpReady=false,mpLastState=0,mpLastHello=0,mpDrawX=HOME,mpDrawY=RAIL+30;
+const mpOnline=()=>!!mpRoom(),mpHost=()=>mpOnline()&&mpSide()===0,mpGuest=()=>mpOnline()&&mpSide()===1;
+const mpSnapshot=type=>({type,power,opp,items,score,turn,turns,held,slowNext,eff,state,claw,carry,t,msg,msgT,over,sweepDir,carryStart});
+function mpApply(d){
+  if(!d||!Array.isArray(d.items)||!Array.isArray(d.score))return;
+  power=!!d.power;opp=2;items=d.items;score=d.score;turn=d.turn;turns=d.turns;held=d.held;slowNext=d.slowNext;eff=d.eff;state=d.state;claw=d.claw;carry=d.carry;t=d.t;msg=d.msg||'';msgT=d.msgT||0;over=!!d.over;sweepDir=d.sweepDir;carryStart=d.carryStart;
+  ui();
+}
+const cpuTurn=()=>!mpOnline()&&opp===1&&turn===1;
 function spawn(k,fromTop){
   const d=KINDS[k];
   for(let i=0;i<40;i++){
@@ -113,7 +125,9 @@ function ui(){
   $('bp').hidden=!power;$('bp').disabled=!hp;$('bp').textContent=held[turn]&&!cpuTurn()?'⚡ '+POW[held[turn]][1]:'⚡ Power';
   $('bd').style.background=COL[turn];$('bd').style.borderColor=COL[turn];$('bd').style.color=turn?'#2a1233':'#fff';
 }
-function usePower(){
+function usePower(remote=false){
+  if(mpGuest()){mpSend({type:'power'});return;}
+  if(mpOnline()&&turn!==0&&!remote)return;
   if((state!=='aim'&&state!=='hold')||!held[turn])return;
   const p=held[turn];held[turn]=null;
   if(p==='slow'){slowNext[1-turn]=1;msg=NAME[turn]+': '+POW[p][1]+'!';}
@@ -121,7 +135,11 @@ function usePower(){
   msgT=1.2;ui();
 }
 function carryRoom(){return claw.x-HOME>CHUTE;}
-function press(){if(state==='aim'){state='hold';}else if(state==='hold'){state='drop';}}
+function press(remote=false){
+  if(mpGuest()){mpSend({type:'press'});return;}
+  if(mpOnline()&&turn!==0&&!remote)return;
+  if(state==='aim'){state='hold';}else if(state==='hold'){state='drop';}
+}
 function humanOK(){return !over&&!cpuTurn();}
 function step(dt){
   for(const it of items){if(it.y<FLOOR-it.r||it.vy){it.vy+=.5;it.y+=it.vy;if(it.y>=FLOOR-it.r){it.y=FLOOR-it.r;it.vy=0;}}}
@@ -201,6 +219,8 @@ function step(dt){
 }
 function circ(x,y,r,f,s,lw){g.beginPath();g.arc(x,y,r,0,7);if(f){g.fillStyle=f;g.fill();}if(s){g.strokeStyle=s;g.lineWidth=lw;g.stroke();}}
 function draw(){
+  if(mpGuest()){mpDrawX += (claw.x-mpDrawX)*.28;mpDrawY += (claw.y-mpDrawY)*.28;}else{mpDrawX=claw.x;mpDrawY=claw.y;}
+  const drawX=mpGuest()?mpDrawX:claw.x, drawY=mpGuest()?mpDrawY:claw.y;
   g.fillStyle='#2a1240';g.fillRect(0,0,W,H);
   g.fillStyle='#4a2a78';g.fillRect(0,0,W,12);g.fillRect(0,0,12,H);g.fillRect(W-12,0,12,H);
   const gl=g.createLinearGradient(0,0,0,FLOOR);gl.addColorStop(0,'#5c3a96');gl.addColorStop(1,'#3a2166');
@@ -217,17 +237,17 @@ function draw(){
     g.fillText(it.k==='gift'?'?':it.v,it.x,it.y-it.r-8);g.fillStyle='#ffcf4a';
   }
   const reach=32*(eff.wide?1.6:1),sp=4+claw.open*(reach*.8);
-  g.strokeStyle='#ddd';g.lineWidth=4;g.beginPath();g.moveTo(claw.x,RAIL);g.lineTo(claw.x,claw.y);g.stroke();
-  circ(claw.x,RAIL,8,'#c78cff');circ(claw.x,claw.y,11,COL[turn],'#fff',3);
+  g.strokeStyle='#ddd';g.lineWidth=4;g.beginPath();g.moveTo(drawX,RAIL);g.lineTo(drawX,drawY);g.stroke();
+  circ(drawX,RAIL,8,'#c78cff');circ(drawX,drawY,11,COL[turn],'#fff',3);
   g.strokeStyle=COL[turn];g.lineWidth=6;g.lineCap='round';
-  for(const s of[-1,1]){g.beginPath();g.moveTo(claw.x+s*6,claw.y+6);g.lineTo(claw.x+s*sp,claw.y+34);g.lineTo(claw.x+s*(sp-8),claw.y+46);g.stroke();}
-  for(const c of carry){g.font=(c.it.r*1.8)+'px serif';g.fillStyle='#fff';g.fillText(KINDS[c.it.k].e,claw.x,claw.y+36);}
-  if((state==='aim'||state==='hold')&&humanOK()){g.setLineDash([4,8]);g.strokeStyle='rgba(255,255,255,.3)';g.lineWidth=2;g.beginPath();g.moveTo(claw.x,claw.y+40);g.lineTo(claw.x,FLOOR);g.stroke();g.setLineDash([]);}
+  for(const s of[-1,1]){g.beginPath();g.moveTo(drawX+s*6,drawY+6);g.lineTo(drawX+s*sp,drawY+34);g.lineTo(drawX+s*(sp-8),drawY+46);g.stroke();}
+  for(const c of carry){g.font=(c.it.r*1.8)+'px serif';g.fillStyle='#fff';g.fillText(KINDS[c.it.k].e,drawX,drawY+36);}
+  if((state==='aim'||state==='hold')&&humanOK()){g.setLineDash([4,8]);g.strokeStyle='rgba(255,255,255,.3)';g.lineWidth=2;g.beginPath();g.moveTo(drawX,drawY+40);g.lineTo(drawX,FLOOR);g.stroke();g.setLineDash([]);}
   if(msgT>0&&msg){g.fillStyle='rgba(0,0,0,.6)';g.fillRect(0,H/2-40,W,80);g.fillStyle='#fff';g.font='38px Bungee,Impact,sans-serif';g.fillText(msg,W/2,H/2);}
 }
 function loop(tm){
   const d=Math.min(.05,(tm-last)/1000||0);last=tm;
-  acc+=d;while(acc>=1/60){step(1/60);acc-=1/60;}
+  if(!mpOnline()||mpHost()){acc+=d;while(acc>=1/60){step(1/60);acc-=1/60;}}
   draw();const lb=state==='aim'?'STOP':state==='hold'?'LOWER':'WAIT',bt=$('bd');if(bt.textContent!==lb)bt.textContent=lb;bt.disabled=!humanOK()||(state!=='aim'&&state!=='hold');requestAnimationFrame(loop);
 }
 const hold=(id,k)=>{const b=$(id);b.addEventListener('pointerdown',e=>{e.preventDefault();vk[k]=1;b.classList.add('down');});for(const ev of['pointerup','pointercancel','pointerleave'])b.addEventListener(ev,()=>{vk[k]=0;b.classList.remove('down');});};
@@ -242,13 +262,36 @@ addEventListener('keydown',e=>{
 });
 addEventListener('keyup',e=>keys[e.code]=0);
 const sw=(a,b,on)=>{$(a).classList.toggle('on',on);$(b).classList.toggle('on',!on);};
-$('p0').onclick=()=>{power=false;sw('p0','p1',true);newMatch();};
-$('p1').onclick=()=>{power=true;sw('p0','p1',false);newMatch();};
-$('o2').onclick=()=>{opp=2;sw('o2','o1',true);newMatch();};
-$('o1').onclick=()=>{opp=1;sw('o2','o1',false);newMatch();};
-$('nm').onclick=newMatch;
-newMatch();requestAnimationFrame(loop);
+$('p0').onclick=()=>{if(mpOnline())return;power=false;sw('p0','p1',true);newMatch();};
+$('p1').onclick=()=>{if(mpOnline())return;power=true;sw('p0','p1',false);newMatch();};
+$('o2').onclick=()=>{if(mpOnline())return;opp=2;sw('o2','o1',true);newMatch();};
+$('o1').onclick=()=>{if(mpOnline())return;opp=1;sw('o2','o1',false);newMatch();};
+$('nm').onclick=()=>{if(!mpOnline()||mpHost())newMatch();};
+newMatch();
+window.addEventListener('chaos:game-event',e=>{
+  const env=e.detail||{},d=env.data;
+  if(!mpOnline()||!d||env.sender_id===window.chaosMP.user?.id)return;
+  if(d.type==='hello'&&mpHost()){
+    if(!mpReady){mpReady=true;opp=2;newMatch();}
+    mpSend(mpSnapshot('state'));
+  }else if(mpHost()&&mpReady&&turn===1&&d.type==='press'){press(true);}
+  else if(mpHost()&&mpReady&&turn===1&&d.type==='power'){usePower(true);}
+  else if(d.type==='state'&&mpGuest()){mpReady=true;mpApply(d);}
+});
+setInterval(()=>{
+  const id=mpRoom()?mpRoom().id:null;
+  if(id!==mpRoomId){mpRoomId=id;mpReady=false;acc=0;if(id){opp=2;}}
+  if(!id)return;
+  if(mpGuest()){
+    const now=performance.now();
+    if(now-mpLastHello>1000){mpSend({type:'hello'});mpLastHello=now;}
+  }else if(mpHost()&&mpReady){
+    const now=performance.now();
+    if(now-mpLastState>100){mpSend(mpSnapshot('state'));mpLastState=now;}
+  }
+},50);
+requestAnimationFrame(loop);
 </script>
-<script src="chaos-multiplayer.js?v=2"></script>
+<script src="chaos-multiplayer.js?v=6"></script>
 </body>
 </html>

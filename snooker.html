@@ -58,7 +58,7 @@ body[data-winterfest="true"]:before{content:"❄     ✦      ❄       ✧     
 <script src="arcade.js?v=5"></script><script src="chaos-theme.js?v=1"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="supabase-config.js"></script>
-<script src="supabase-sync.js?v=3"></script>
+<script src="supabase-sync.js?v=4"></script>
 <script>
 const cv=document.getElementById('c'),g=cv.getContext('2d'),$=id=>document.getElementById(id);
 const W=840,H=480,X0=34,Y0=34,X1=806,Y1=446,R=12,PR=30,MAXV=20;
@@ -67,6 +67,20 @@ const POCK=[[X0,Y0],[W/2,Y0],[X1,Y0],[X0,Y1],[W/2,Y1],[X1,Y1]];
 const BUMP=[{x:330,y:150,r:22},{x:330,y:330,r:22}];
 const PW={mega:['#ffd23f','M','Mega shot'],guide:['#7ee0ff','G','Long aim'],extra:['#7dff9b','+','Extra turn'],curse:['#c77dff','C','Curse'],bomb:['#ff8a4c','B','Bomb']};
 let mode='normal',opp=2,state='menu',turn=0,score=[0,0],balls=[],orbs=[],held=[null,null],cursed=[0,0],shot=null,drag=null,cueOut=false,acc=0,last=0,cpuT=1;
+// Xbox Edge can struggle with continuous full-canvas redraws. Keep the physics
+// simulation at its normal fixed timestep, but cap canvas painting to 30 FPS there.
+const xboxEdge=/Xbox/i.test(navigator.userAgent);
+const renderInterval=xboxEdge?1000/30:0;
+let lastDraw=0;
+const room=()=>window.chaosMP&&window.chaosMP.room;
+const side=()=>room().host_id===window.chaosMP.user.id?0:1;
+const send=d=>window.chaosMP.sendEvent(d).catch(()=>{});
+let mpRoomId=null,mpReady=false,mpApplying=false,mpLastSent='';
+const mpSnap=(type='sync')=>JSON.parse(JSON.stringify({type,balls,orbs,held,cursed,score,turn,mode,state,shot,cueOut,note:$('note').textContent}));
+function mpApply(d){
+  mpApplying=true;balls=d.balls;orbs=d.orbs;held=d.held;cursed=d.cursed;score=d.score;turn=d.turn;mode=d.mode;state=d.state;shot=d.shot;cueOut=d.cueOut;drag=null;acc=0;ui(d.note||'');mpLastSent=JSON.stringify(mpSnap());mpApplying=false;
+}
+const mpGuest=()=>!!room()&&side()===1;
 const mk=(x,y,c,pts,cue)=>({x,y,vx:0,vy:0,c,pts,cue});
 function rack(){
   balls=[mk(190,240,'#fff',0,1)];
@@ -80,7 +94,7 @@ function ui(n){
   const h=held[turn];$('note').textContent=(n||'')+(h?' Holding: '+PW[h][2]+'.':'')+(cursed[turn]?' Cursed: your aim will wobble.':'');
 }
 function pt(e){const r=cv.getBoundingClientRect(),k=W/r.width;return[(e.clientX-r.left)*k,(e.clientY-r.top)*k];}
-const human=()=>state==='aim'&&!(opp===1&&turn===1);
+const human=()=>state==='aim'&&!(opp===1&&turn===1)&&(!room()||(mpReady&&turn===side()));
 cv.addEventListener('pointerdown',e=>{if(!human())return;cv.setPointerCapture(e.pointerId);const p=pt(e);drag={sx:p[0],sy:p[1],cx:p[0],cy:p[1],id:e.pointerId};e.preventDefault();});
 cv.addEventListener('pointermove',e=>{if(!drag||e.pointerId!==drag.id)return;const p=pt(e);drag.cx=p[0];drag.cy=p[1];});
 function release(e){
@@ -89,7 +103,8 @@ function release(e){
   if(l>=14&&human())shoot(Math.atan2(-dy,-dx),Math.min(1,l/130));
 }
 cv.addEventListener('pointerup',release);cv.addEventListener('pointercancel',e=>{if(drag&&e.pointerId===drag.id)drag=null;});
-function shoot(ang,pw){
+function shoot(ang,pw,remote){
+  if(room()&&!mpApplying&&!remote&&side()===1){send({type:'shot',ang,pw});return;}
   const c=balls[0];let v=MAXV,extra=false;
   const h=held[turn];held[turn]=null;
   if(h==='mega')v*=1.5;if(h==='extra')extra=true;
@@ -219,17 +234,34 @@ function loop(t){
       sub();sub();sub();acc-=1/60;
       if(!balls.some(b=>b.vx||b.vy)){endShot();}
     }
-  }else if(state==='aim'&&opp===1&&turn===1){cpuT-=d;if(cpuT<=0)cpuShot();}
-  draw();requestAnimationFrame(loop);
+  }else if(!room()&&state==='aim'&&opp===1&&turn===1){cpuT-=d;if(cpuT<=0)cpuShot();}
+  if(!renderInterval||t-lastDraw>=renderInterval){draw();lastDraw=t;}
+  requestAnimationFrame(loop);
 }
 function pick(a,b,on){$(a).classList.toggle('on',on);$(b).classList.toggle('on',!on);}
 $('gn').onclick=()=>{mode='normal';pick('gn','gp',true);};
 $('gp').onclick=()=>{mode='power';pick('gn','gp',false);};
 $('o2').onclick=()=>{opp=2;pick('o2','o1',true);};
 $('o1').onclick=()=>{opp=1;pick('o2','o1',false);};
-$('go').onclick=startGame;
+$('go').onclick=()=>{if(!room())startGame();else if(side()===0&&mpReady)startGame();};
+window.addEventListener('chaos:game-event',e=>{
+  const d=e.detail&&e.detail.data;if(!room()||!d)return;
+  if(d.type==='hello'&&side()===0){if(!mpReady){mpReady=true;opp=2;pick('o2','o1',true);startGame();}else send(mpSnap('sync'));}
+  else if(d.type==='sync'&&side()===1){mpReady=true;opp=2;pick('o2','o1',true);mpApply(d);}
+  else if(d.type==='shot'&&side()===0&&mpReady&&state==='aim'&&turn===1){shoot(d.ang,d.pw,true);}
+  else if(d.type==='state'&&side()===1){mpReady=true;mpApply(d);}
+});
+let mpSendClock=0;
+setInterval(()=>{
+  const id=room()?room().id:null;
+  if(id!==mpRoomId){mpRoomId=id;mpReady=false;mpLastSent='';state='menu';drag=null;ui(id?'Waiting for your friend…':'');}
+  const guest=!!id&&side()===1;
+  $('go').disabled=guest;['o1','o2'].forEach(k=>$(k).disabled=!!id);
+  if(guest&&!mpReady)send({type:'hello'});
+  if(id&&mpReady&&side()===0&&!mpApplying){const now=JSON.stringify(mpSnap('state'));if(now!==mpLastSent){mpLastSent=now;send(JSON.parse(now));}}
+},250);
 rack();requestAnimationFrame(loop);
 </script>
-<script src="chaos-multiplayer.js?v=2"></script>
+<script src="chaos-multiplayer.js?v=6"></script>
 </body>
 </html>

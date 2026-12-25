@@ -13,11 +13,8 @@
     return;
   }
 
-  // Use a separate client instance; Supabase Auth shares the browser session.
-  var client = window.supabase.createClient(
-    window.CHAOS_SUPABASE_URL,
-    window.CHAOS_SUPABASE_PUBLISHABLE_KEY
-  );
+  // Reuse the exact client used by sign-in and multiplayer.
+  var client = window.getChaosSupabaseClient();
 
   var syncing = false;
   var queued = false;
