@@ -22,7 +22,8 @@
   }
 
   // Reuse one Supabase client across account, cloud-save and multiplayer scripts.
-  const client = window.getChaosSupabaseClient();
+  const client = window.chaosSupabaseClient ||
+    (window.chaosSupabaseClient = window.supabase.createClient(url, key));
 
   function message(text) {
     status.textContent = text;

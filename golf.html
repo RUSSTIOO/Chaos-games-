@@ -56,7 +56,7 @@ body[data-winterfest="true"]:before{content:"❄     ✦      ❄       ✧     
 <script src="arcade.js?v=5"></script><script src="chaos-theme.js?v=1"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="supabase-config.js"></script>
-<script src="supabase-sync.js?v=4"></script>
+<script src="supabase-sync.js?v=3"></script>
 <script>
 const cv=document.getElementById('c'),g=cv.getContext('2d'),$=id=>document.getElementById(id);
 const W=840,H=480,X0=30,Y0=30,X1=810,Y1=450,R=7,MAXV=14;
@@ -291,6 +291,6 @@ setInterval(()=>{
 },1000);
 PL=[mkPl(),mkPl()];PL.forEach(p=>p.ball={x:90,y:240,vx:0,vy:0});ui('Pick your options, then start.');requestAnimationFrame(loop);
 </script>
-<script src="chaos-multiplayer.js?v=6"></script>
+<script src="chaos-multiplayer.js?v=4"></script>
 </body>
 </html>
