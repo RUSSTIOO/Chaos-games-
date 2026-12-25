@@ -1,0 +1,13 @@
+CHAOS ARCADE — WINTERFEST POLISH UPDATE
+
+Included:
+- Fixed Snowball Showdown permanent unlock: 100 snowflakes can now buy permanent access even while Winterfest makes the game temporarily free.
+- Snowball Showdown remains free during Winterfest and permanently unlocked profiles retain access after the event.
+- Improved Snowball keyboard and touch input handling, pointer capture/release, focus-loss reset, repeat prevention and frame-time stability.
+- Added a dedicated Santa's Secret Shop with three fully styled themes, two new avatar packs and four profile frames.
+- Added richer Candy Cane Kingdom, Evergreen Kingdom and Gingerbread Village theme treatments across the menu and all game pages.
+- Added equipped-theme bridge styles for Kick, Snooker, Bowling, Hoops, Golf, XO, Sumo, Claw, Prize Claw and Snowball Showdown.
+- Added animated menu snowfall with reduced-motion support.
+- Added a Winterfest countdown display while preserving the configured end timestamp: 2027-01-14T00:00:00+03:00 (the event is active through January 13 in Iraq time).
+
+Existing game pages, Supabase configuration, authentication/sync scripts, and profile storage files are retained.
