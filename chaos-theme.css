@@ -1,0 +1,25 @@
+/* Shared equipped-theme skin for every Chaos Arcade game page. */
+:root[data-skin="evergreen"]{--bg:#09251f;--ink:#effff3;--card:#123d31;--line:#397c5e;--blue:#6ecb91;--gold:#e5c16c;--muted:#b6d9c3}
+:root[data-skin="candycane"]{--bg:#fff0e4;--ink:#6e1c2c;--card:#fff8ef;--line:#e9a9a4;--blue:#c52d43;--gold:#e5a24f;--muted:#a34b52}
+:root[data-skin="gingerbread"]{--bg:#4a281d;--ink:#fff1d6;--card:#75452d;--line:#c28a57;--blue:#e0b77d;--gold:#f0d49e;--muted:#f0cda0}
+:root[data-skin="winter"]{--bg:#10283b;--ink:#effaff;--card:#1a3d55;--line:#4c829d;--blue:#8bdcf1;--gold:#ffe29a;--muted:#b7dce9}
+:root[data-skin="midnight"]{--bg:#101827;--ink:#eef4ff;--card:#1b2a40;--line:#344b69;--blue:#7398d5;--gold:#f0c77b;--muted:#a9bdd8}
+:root[data-skin="aurora"]{--bg:#081e2b;--ink:#e8fffb;--card:#123541;--line:#28666a;--blue:#53d9bd;--gold:#d7d0ff;--muted:#a5d8d4}
+:root[data-skin="royal"]{--bg:#211638;--ink:#fff5d6;--card:#38254f;--line:#80623f;--blue:#c5a0e8;--gold:#e8c77f;--muted:#ddc99f}
+:root[data-skin="ember"]{--bg:#271714;--ink:#fff0df;--card:#44251f;--line:#8b4932;--blue:#e18a59;--gold:#f2c27b;--muted:#e5b69a}
+:root[data-skin="neon"]{--bg:#0a0618;--ink:#f5eaff;--card:#170d33;--line:#4b2c8f;--blue:#a77aff;--gold:#ffcf72;--muted:#b8a2ff}
+:root[data-skin="galaxy"]{--bg:#0b0224;--ink:#f3e8ff;--card:#1a0a3d;--line:#4a2a8a;--blue:#b47bff;--gold:#ffcf82;--muted:#c3a6ff}
+:root[data-skin="space"]{--bg:#050b1f;--ink:#e8f0ff;--card:#101a3d;--line:#26366e;--blue:#7199ff;--gold:#ffd47b;--muted:#9db4ff}
+:root[data-skin="forest"]{--bg:#102b27;--ink:#eafff1;--card:#1b4037;--line:#397765;--blue:#76c69b;--gold:#e3ca7c;--muted:#b5ddc8}
+:root[data-skin="sunset"]{--bg:#24152e;--ink:#fff3ed;--card:#3b2343;--line:#70405f;--blue:#e889a0;--gold:#ffd08b;--muted:#e7b6c8}
+:root[data-skin="candy"]{--bg:#ffe3f1;--ink:#4a1d3f;--card:#fff;--line:#ffc2e2;--blue:#e879ad;--gold:#d89c44;--muted:#8a4a7a}
+:root[data-skin="default"]{--bg:#f3f0fa;--ink:#251c3a;--card:#fff;--line:#ded6ee;--blue:#7560c9;--gold:#d69a39;--muted:#776c91}
+:root[data-skin] body{background-color:var(--bg)!important;background-image:radial-gradient(ellipse at 15% 0%,color-mix(in srgb,var(--blue) 24%,transparent),transparent 42%),radial-gradient(ellipse at 90% 15%,color-mix(in srgb,var(--gold) 12%,transparent),transparent 32%),linear-gradient(145deg,var(--bg),color-mix(in srgb,var(--bg) 72%,var(--blue)))!important;color:var(--ink)!important;background-attachment:fixed!important}
+:root[data-skin] .panel,:root[data-skin] .card,:root[data-skin] .box,:root[data-skin] .modal-content,:root[data-skin] .setup,:root[data-skin] .menu,:root[data-skin] .game-panel,:root[data-skin] .controls-panel{background:linear-gradient(145deg,var(--card),color-mix(in srgb,var(--card) 84%,var(--blue)))!important;border-color:var(--line)!important;color:var(--ink)!important;box-shadow:0 12px 30px rgba(0,0,0,.16),inset 0 1px rgba(255,255,255,.12)!important}
+:root[data-skin] button,:root[data-skin] .btn{border-color:var(--line)!important;transition:transform .16s,filter .16s,box-shadow .16s}
+:root[data-skin] button:hover,:root[data-skin] .btn:hover{filter:brightness(1.08);transform:translateY(-2px);box-shadow:0 6px 15px rgba(0,0,0,.16)}
+:root[data-skin] h1,:root[data-skin] h2,:root[data-skin] h3{color:var(--ink)}
+:root[data-skin] a{color:var(--blue)}
+:root[data-skin="evergreen"] body{background-image:radial-gradient(ellipse at 15% 0%,#286a4c,transparent 40%),radial-gradient(ellipse at 90% 25%,rgba(214,180,91,.16),transparent 30%),linear-gradient(145deg,#071e1a,#103b2d 60%,#182b28)!important}
+:root[data-skin="candycane"] body{background-image:repeating-linear-gradient(135deg,rgba(191,37,57,.07) 0 16px,transparent 16px 32px),radial-gradient(circle at 20% 0%,#fff,#ffd9d2 48%,#f5b8b7)!important}
+:root[data-skin="gingerbread"] body{background-image:radial-gradient(circle at 15% 0%,#b47748,transparent 42%),radial-gradient(circle at 85% 20%,rgba(255,224,167,.16),transparent 28%),linear-gradient(145deg,#3b2019,#70432b 58%,#39211b)!important}
