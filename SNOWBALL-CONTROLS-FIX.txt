@@ -1,0 +1,9 @@
+Snowball Showdown controls/gameplay fix
+
+- Reworked held movement input to track each active pointer independently, preventing multi-touch release/capture glitches.
+- Clears stuck keyboard/touch input when the tab loses focus or becomes hidden.
+- Prevents browser touch gestures and text selection from interfering with the game controls.
+- Improved snowball aim to target the opponent's hitbox and increased projectile speed slightly.
+- Added swept projectile collision checks so fast snowballs do not pass through players between frames.
+
+No account, profile, currency, save, or Supabase data structures were changed.
